@@ -28,8 +28,8 @@ jobs:
           docker run --rm \
             -v "$GITHUB_WORKSPACE/src:/project" \
             -w /project \
-            espressif/idf:v6.1 \
-            bash -lc "python scripts/build.py bread-compact-wifi --name bread-compact-wifi-music --zip"
+            espressif/idf:release-v6.1 \
+            bash -lc "python scripts/build.py bread-compact-wifi --name bread-compact-wifi-music --zip 2>&1 | tee /tmp/build.log; exit \${PIPESTATUS[0]}"
 
       - name: Collect artifacts
         run: |
@@ -44,6 +44,14 @@ jobs:
           cp "$ZIP" out/xiaozhi-bread-music-128x32.zip
           ls -lh out
 
+      - name: Publish build log on failure
+        if: failure()
+        run: |
+          echo "=== BUILD LOG TAIL ==="
+          tail -n 120 /tmp/build.log 2>/dev/null || true
+          echo "=== GIT STATUS ==="
+          git -C src status --short 2>/dev/null || true
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
@@ -51,7 +59,7 @@ jobs:
           name: 面包板小智 NAS MP3 音乐固件 (128x32 OLED)
           body: |
             基于 kid941005/xiaozhi-nas-tf-music (78/xiaozhi-esp32 v2.5.2)，
-            通过 GitHub Actions + espressif/idf:v6.1 编译，已移植面包板 bread-compact-wifi：
+            通过 GitHub Actions + espressif/idf:release-v6.1 编译，已移植面包板 bread-compact-wifi：
             - 注册 self.music.play_url / self.music.stop / self.music.status
             - 仅 MP3 解码（esp_mp3_dec），128x32 SSD1306 OLED
             - 整片镜像 merged-binary.bin 从 0x0 烧录会清空配网与绑定，需重新配网
