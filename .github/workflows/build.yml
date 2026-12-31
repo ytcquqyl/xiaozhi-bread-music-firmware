@@ -1,0 +1,62 @@
+name: Build bread-compact-wifi music firmware
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout base firmware
+        uses: actions/checkout@v4
+        with:
+          repository: kid941005/xiaozhi-nas-tf-music
+          path: src
+
+      - name: Apply breadboard patches
+        run: python3 patch_breadboard.py src
+
+      - name: Build with ESP-IDF 6.1
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/src:/project" \
+            -w /project \
+            espressif/idf:v6.1 \
+            bash -lc "python scripts/build.py bread-compact-wifi --name bread-compact-wifi-music --zip"
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          echo "=== build outputs ==="
+          find src/build -maxdepth 3 -type f \( -name 'merged-binary.bin' -o -name '*.zip' \) -printf '%p %s bytes\n'
+          BIN=$(find src/build -type f -name 'merged-binary.bin' | head -n1)
+          ZIP=$(find src/build -type f -name '*.zip' | head -n1)
+          test -n "$BIN" || { echo "merged-binary.bin not found"; exit 1; }
+          test -n "$ZIP" || { echo "zip not found"; exit 1; }
+          cp "$BIN" out/merged-binary.bin
+          cp "$ZIP" out/xiaozhi-bread-music-128x32.zip
+          ls -lh out
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: 面包板小智 NAS MP3 音乐固件 (128x32 OLED)
+          body: |
+            基于 kid941005/xiaozhi-nas-tf-music (78/xiaozhi-esp32 v2.5.2)，
+            通过 GitHub Actions + espressif/idf:v6.1 编译，已移植面包板 bread-compact-wifi：
+            - 注册 self.music.play_url / self.music.stop / self.music.status
+            - 仅 MP3 解码（esp_mp3_dec），128x32 SSD1306 OLED
+            - 整片镜像 merged-binary.bin 从 0x0 烧录会清空配网与绑定，需重新配网
+          files: |
+            out/xiaozhi-bread-music-128x32.zip
+            out/merged-binary.bin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
