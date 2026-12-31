@@ -30,19 +30,15 @@ jobs:
             -v "$GITHUB_WORKSPACE:/work" \
             -w /project \
             espressif/idf:release-v6.1 \
-            bash -lc "python scripts/build.py bread-compact-wifi --name bread-compact-wifi-music --zip 2>&1 | tee /work/build.log; exit \${PIPESTATUS[0]}"
+            bash -lc "set -o pipefail; { python scripts/build.py bread-compact-wifi --name bread-compact-wifi-music && . /opt/esp/idf/export.sh >/dev/null && idf.py merge-bin && (cd build && zip -q /work/xiaozhi-bread-music-128x32.zip merged-binary.bin xiaozhi.bin bootloader/bootloader.bin partition_table/partition-table.bin ota_data_initial.bin generated_assets.bin); } 2>&1 | tee /work/build.log"
 
       - name: Collect artifacts
         run: |
           mkdir -p out
-          echo "=== build outputs ==="
-          find src/build -maxdepth 3 -type f \( -name 'merged-binary.bin' -o -name '*.zip' \) -printf '%p %s bytes\n'
-          BIN=$(find src/build -type f -name 'merged-binary.bin' | head -n1)
-          ZIP=$(find src/build -type f -name '*.zip' | head -n1)
-          test -n "$BIN" || { echo "merged-binary.bin not found"; exit 1; }
-          test -n "$ZIP" || { echo "zip not found"; exit 1; }
-          cp "$BIN" out/merged-binary.bin
-          cp "$ZIP" out/xiaozhi-bread-music-128x32.zip
+          test -f src/build/merged-binary.bin || { echo "merged-binary.bin not found"; exit 1; }
+          test -f xiaozhi-bread-music-128x32.zip || { echo "zip not found"; exit 1; }
+          cp src/build/merged-binary.bin out/merged-binary.bin
+          cp xiaozhi-bread-music-128x32.zip out/xiaozhi-bread-music-128x32.zip
           ls -lh out
 
       - name: Publish build log on failure
